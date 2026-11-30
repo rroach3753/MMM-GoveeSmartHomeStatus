@@ -23,12 +23,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "markdownlint-cli2": "^0.24.2"
   },
   "overrides": {
-    "brace-expansion": "5.1.0",
+    "brace-expansion": "5.1.2",
     "js-yaml": "5.5.0",
     "katex": "0.19.1",
     "smol-toml": "1.9.1"
