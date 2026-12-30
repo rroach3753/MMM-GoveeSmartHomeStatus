@@ -1200,27 +1200,25 @@ test("Homebridge auto-off rejects invalid power telemetry and preserves explicit
   assert.equal(outletMap(1, "unknown")["ebike - pro"].isOn, undefined);
 });
 
-test("Homebridge auto-off does not arm below the charging prerequisite", () => {
-  for (const watts of [0, 5, 6, 19.99]) {
-    const monitor = {
-      config: { thresholdWatts: 6, armWatts: 20, belowDuration: 300000, pollInterval: 30000 },
-      armed: false,
-      belowSince: null
-    };
+test("Homebridge auto-off starts below the threshold when charging evidence was missed", () => {
+  const monitor = {
+    config: { thresholdWatts: 6, armWatts: 20, belowDuration: 300000, pollInterval: 30000 },
+    armed: false,
+    chargingObserved: false,
+    belowSince: null
+  };
 
-    for (let now = 0; now <= 600000; now += 30000) {
-      assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts, isOn: true }, now), false);
-      assert.equal(monitor.armed, false);
-      assert.equal(monitor.belowSince, null);
-    }
-
-    assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 20, isOn: true }, 630000), false);
-    assert.equal(monitor.armed, true);
-    assert.equal(monitor.belowSince, null);
+  assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 5, isOn: true }, 0), false);
+  assert.equal(monitor.armed, true);
+  assert.equal(monitor.chargingObserved, false);
+  assert.equal(monitor.belowSince, 0);
+  for (let now = 30000; now < 300000; now += 30000) {
+    assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 5, isOn: true }, now), false);
   }
+  assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 5, isOn: true }, 300000), true);
 });
 
-test("Homebridge auto-off requires observed charging then five minutes below 6 W", () => {
+test("Homebridge auto-off preserves the five-minute timer after observed charging", () => {
   const monitor = {
     config: {
       thresholdWatts: 6,
@@ -1233,7 +1231,7 @@ test("Homebridge auto-off requires observed charging then five minutes below 6 W
   };
 
   assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 3, isOn: true }, 1000), false);
-  assert.equal(monitor.armed, false);
+  assert.equal(monitor.armed, true);
   assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 25, isOn: true }, 2000), false);
   assert.equal(monitor.armed, true);
   assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 5.9, isOn: true }, 3000), false);
@@ -1267,7 +1265,7 @@ test("Homebridge auto-off resets the low-power timer on invalid state, gaps, and
     assert.equal(helper.processHomebridgeAutoOffReading(monitor, interruption, 300000), false);
     assert.equal(monitor.belowSince, null);
     assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 1, isOn: true }, 330000), false);
-    assert.equal(monitor.belowSince, interruption && interruption.isOn === false ? null : 330000);
+    assert.equal(monitor.belowSince, 330000);
   }
 
   for (const now of [60001, -1]) {
@@ -1350,11 +1348,13 @@ test("Homebridge auto-off preserves an armed charging cycle across restarts", ()
       armed: true
     }));
     assert.equal(helper.loadHomebridgeAutoOffArmedState(config), false);
-    for (let now = 0; now <= 300000; now += 30000) {
+    for (let now = 0; now < 300000; now += 30000) {
       assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 0, isOn: true }, now), false);
     }
-    assert.equal(monitor.armed, false);
+    assert.equal(monitor.armed, true);
+    assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 0, isOn: true }, 300000), true);
 
+    monitor.belowSince = null;
     assert.equal(helper.processHomebridgeAutoOffReading(monitor, { watts: 25, isOn: true }, 330000), false);
     assert.equal(helper.loadHomebridgeAutoOffArmedState(config), true);
     assert.equal(JSON.parse(fs.readFileSync(statePath, "utf8")).chargingObserved, true);

@@ -8,6 +8,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Start the Homebridge outlet low-power timer even when MagicMirror missed the
+  charging sample, while retaining restart-safe state for confirmed charging.
+
 ## [3.1.0] - 2026-10-23
 
 ### Fixed
@@ -35,7 +40,7 @@
 - Stop automation timers and pending LAN/mDNS discovery on helper shutdown,
   ignore stale asynchronous completions, and stop frontend retry timers.
 - Scope all module CSS to prevent style collisions with other modules.
-- Restored the charging-wattage prerequisite for outlet auto-off and ignored legacy armed records that could have been created from low-power readings alone
+- Ignored legacy auto-off armed records that lack confirmed charging evidence.
 - Reset outlet auto-off timers across telemetry failures and polling gaps, reject missing/invalid wattage instead of coercing it to zero, and require explicit outlet-on state for control
 - Logged wattage and policy details when auto-off timers start and outlets are switched off
 - Used service-matched Homebridge outlet state and treated positive wattage as `ON` so active Pro outlets no longer display stale state as off

@@ -1503,6 +1503,7 @@ module.exports = NodeHelper.create({
     var monitorId = String(instanceId || "__default");
     var existing;
     var configKey;
+    var persistedArmed;
 
     if (!this.homebridgeAutoOffMonitors) {
       this.homebridgeAutoOffMonitors = {};
@@ -1537,10 +1538,13 @@ module.exports = NodeHelper.create({
       clearTimeout(existing.timer);
     }
 
+    persistedArmed = monitorId === SERVER_AUTO_OFF_MONITOR_ID &&
+      this.loadHomebridgeAutoOffArmedState(config);
     this.homebridgeAutoOffMonitors[monitorId] = {
       config: config,
       configKey: configKey,
-      armed: monitorId === SERVER_AUTO_OFF_MONITOR_ID && this.loadHomebridgeAutoOffArmedState(config),
+      armed: persistedArmed,
+      chargingObserved: persistedArmed,
       belowSince: null,
       lastReadingAt: null,
       shuttingOff: false,
@@ -1635,6 +1639,7 @@ module.exports = NodeHelper.create({
             } else {
               self.persistHomebridgeAutoOffArmedState(monitor, false);
               monitor.armed = false;
+              monitor.chargingObserved = false;
               monitor.belowSince = null;
               console.log("[MMM-GoveeSmartHomeStatus] Turned off " + monitor.config.deviceName +
                 " after sustained low power: " + outlet.watts + "W, threshold " +
@@ -1656,6 +1661,9 @@ module.exports = NodeHelper.create({
         this.persistHomebridgeAutoOffArmedState(monitor, false);
         monitor.armed = false;
       }
+      if (outlet && outlet.isOn === false) {
+        monitor.chargingObserved = false;
+      }
       monitor.belowSince = null;
       monitor.lastReadingAt = null;
       return false;
@@ -1668,22 +1676,24 @@ module.exports = NodeHelper.create({
     monitor.lastReadingAt = now;
 
     if (outlet.watts >= monitor.config.armWatts) {
-      if (!monitor.armed) {
+      if (!monitor.chargingObserved) {
         this.persistHomebridgeAutoOffArmedState(monitor, true);
         if (monitor.persistState) {
           console.log("[MMM-GoveeSmartHomeStatus] Armed auto-off for " + monitor.config.deviceName);
         }
       }
       monitor.armed = true;
+      monitor.chargingObserved = true;
       monitor.belowSince = null;
       return false;
     }
 
-    if (!monitor.armed || outlet.watts >= monitor.config.thresholdWatts) {
+    if (outlet.watts >= monitor.config.thresholdWatts) {
       monitor.belowSince = null;
       return false;
     }
 
+    monitor.armed = true;
     if (monitor.belowSince === null) {
       monitor.belowSince = now;
       if (monitor.persistState) {
@@ -1728,7 +1738,8 @@ module.exports = NodeHelper.create({
     }
 
     if (state.armed === true && state.chargingObserved !== true) {
-      console.warn("[MMM-GoveeSmartHomeStatus] Ignoring legacy auto-off armed state; waiting for observed charging at " + config.armWatts + "W or above");
+      console.warn("[MMM-GoveeSmartHomeStatus] Ignoring legacy auto-off armed state; using a fresh low-power timer until charging is observed at " +
+        config.armWatts + "W or above");
       return false;
     }
 
